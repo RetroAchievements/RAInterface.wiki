@@ -233,3 +233,133 @@ static void GetEstimatedGameTitle(char* sNameOut)
 When you load a game, you should now be presented with the Unknown Game dialog showing the filename as the description for the game. If the hash is resolved, you won't see anything happen, but you should be able to open the game's page using the menu item.
 
 If the emulator supports dynamic patching (applying an ips after loading the game), make sure the hash calculation occurs after the ips is applied. Also make sure that the hash algorithm ignores any saved data. The game should resolve correctly whether it's the first time the user plays or the 1000th.
+
+# Getting the overlay working
+** TODO: this changes in 0.76 - ignoring for now **
+
+# Hooking up the memory inspector
+Add the following lines to `RA_Init()` in `retroachievements.cpp` (after `RA_InstallSharedFunctions`):
+```
+    // register the system memory
+    RA_ClearMemoryBanks();
+    RA_InstallMemoryBank(0, ByteReader, ByteWriter, 0x10000);
+```
+And provide implementations for `ByteReader` and `ByteWriter`:
+```
+unsigned char ByteReader(unsigned int nOffs)
+{
+    if (GameInfo)
+        return static_cast<unsigned char>(ARead[nOffs](nOffs));
+
+    return 0;
+}
+
+void ByteWriter(unsigned int nOffs, unsigned int nVal)
+{
+    if (GameInfo)
+        BWrite[nOffs](nOffs, static_cast<uint8>(nVal));
+}
+```
+Then find the code associated with processing a frame. Note that not all frames may be rendered - particularly if the emulator has a speed-up feature. Even if the frame isn't rendered, we still want the DLL to process it. This _should not_ be called if the emulator is paused.
+```
+#ifdef RETROACHIEVEMENTS
+    RA_DoAchievementsFrame();
+#endif
+```
+With these changes, you should be able to open the memory inspector and watch memory change while the game is running. Additionally, you should be able to modify memory and affect the game.
+
+# Save states
+Find the code that saves a state and add the following (after the save occurs):
+```
+#ifdef RETROACHIEVEMENTS
+    RA_OnSaveState(filename);
+#endif
+```
+Find the code that loads a state and add the following (before the load occurs):
+```
+#ifdef RETROACHIEVEMENTS
+    if (!RA_WarnDisableHardcore("load a state"))
+        return;
+#endif
+```
+And the following (after the load occurs):
+```
+#ifdef RETROACHIEVEMENTS
+    RA_OnLoadState(fn);
+#endif
+```
+You should now be able to persist hitcounts along with the save state, and be warned that save states cannot be loaded when playing in hardcore mode. You should still be allowed to create save states in hardcore mode. Make sure to put this code where it would be called if save states are saved/loaded via menu or shortcuts.
+
+# Handling reset
+If your emulator supports restarting content, find the related code and add the following (after the reset has completed). This tells the toolkit that the memory is in an invalid state and disables any active leaderboards.
+```
+#ifdef RETROACHIEVEMENTS
+    RA_OnReset();
+#endif
+```
+You should also implement the `ResetEmulator` callback in `retroachievements.cpp` at this time. This is called when switching to hardcore mode.
+```
+static void ResetEmulator()
+{
+    FCEUI_ResetNES();
+}
+```
+
+# Handling modified achievement sets
+Find the code related to closing the emulator and add the following code (make sure to account for closing via the menu, title bar X, and any shortcuts):
+```
+#ifdef RETROACHIEVEMENTS
+    if (!RA_ConfirmLoadNewRom(true))
+        return;
+#endif
+```
+Find the code related to loading the game (you probably did this earlier) and add the following code before the load starts (make sure to test loading a new game and loading from the recent games list):
+```
+#if RETROACHIEVEMENTS
+    if (!RA_ConfirmLoadNewRom(false))
+        return;
+#endif
+```
+If the emulator supports closing a game (system shutdown without closing the emulator), add this code before starting to close the game:
+```
+#if RETROACHIEVEMENTS
+    if (!RA_ConfirmLoadNewRom(false))
+        return;
+#endif
+```
+And this code after the game has been closed:
+```
+#if RETROACHIEVEMENTS
+    RA_ActivateGame(0);
+#endif
+```
+To test this, open a game, add a dummy achievement and try closing the emulator, closing the game, and loading a different game. In all cases, the user should be warned that they have modifications, and selecting "no" should prevent the action, leaving the game and emulator running.
+
+# Hardcore restrictions
+**NOTE**: Any restrictions must be enforced from all possible inputs - make sure to check menu items, shortcuts, and customizable hotkeys.
+
+### Slowdown and frame advance
+If the emulator supports slowdown or frame advance, those features should be disabled in hardcore mode. 
+```
+#ifdef RETROACHIEVEMENTS
+    if (!RA_HardcoreModeIsActive())
+        return;
+#endif
+```
+These should not popup warnings, instead they should just not function in non-hardcore mode. Speed up and "turbo" should be allowed in hardcore. Speed down should only prevent going below normal speed.
+
+**NOTE**: When using frame advance, `RA_DoAchievementsFrame` should only be called when the frame actually advances.
+
+Make sure to update `ResetEmulator` to ensure the speed is not below normal and frame advance is disabled when switching to hardcore mode.
+
+### Debugger windows
+If the emulator provides any sort of debugger windows (i.e. memory watch) they should not be allowed in hardcore
+
+Similarly, any tools that play the game for you (TAS / recording playback) should be disabled in hardcore
+
+# Update the about page
+Find the about dialog code and insert RetroAchievements emulator version information at the top of it.
+```
+"RANes " RANES_VERSION_SHORT "\n"
+```
+Leave all of the original about information, especially original emulator version information.
