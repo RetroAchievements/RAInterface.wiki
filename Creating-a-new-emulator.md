@@ -353,9 +353,11 @@ These should not popup warnings, instead they should just not function in non-ha
 Make sure to update `ResetEmulator` to ensure the speed is not below normal and frame advance is disabled when switching to hardcore mode.
 
 ### Debugger windows
-If the emulator provides any sort of debugger windows (i.e. memory watch) they should not be allowed in hardcore
+If the emulator provides any sort of debugger windows (i.e. memory watch) they should not be allowed in hardcore.
 
-Similarly, any tools that play the game for you (TAS / recording playback) should be disabled in hardcore
+Any tools that play the game for you (TAS / recording playback) should be disabled in hardcore.
+
+Other debugging tools (like disabling render layers) should be disabled in hardcore.
 
 # Update the about page
 Find the about dialog code and insert RetroAchievements emulator version information at the top of it.
