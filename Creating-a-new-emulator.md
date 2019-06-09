@@ -102,3 +102,134 @@ Using the file properties dialog, exclude both from all configurations except th
 Open `retroachievements.cpp` and press Ctrl+E, Ctrl+D to reformat the file to match the .editorconfig settings
 
 Open `retroachievements.h` and press Ctrl+E, Ctrl+D to reformat the file to match the .editorconfig settings
+
+# Implementing the Integration
+### Downloading the DLL and logging in
+The first thing to do when integrating the DLL is to download it. Find the code that is creating the main window for the emulator. Shortly after the window has been created, but before the message loop starts, add the following code:
+```
+#ifdef RETROACHIEVEMENTS
+    RA_Init(hWnd);
+#endif
+```
+You'll need to add a `#include` at the top of the file too:
+```
+#ifdef RETROACHIEVEMENTS
+#include "retroachievements.h"
+#endif
+```
+`RA_Init` is going to be one of those multi-line helper functions mentioned earlier, so add a prototype for it in the `retroachievements.h` file:
+```
+    void RA_Init(HWND hWnd);
+```
+And a whole bunch of stubs in the `retroachievements.cpp` file:
+```
+#include "RA_BuildVer.h"
+
+static HWND g_hWnd;
+
+static void CauseUnpause() {}
+static void CausePause() {}
+
+static int GetMenuItemIndex(HMENU hMenu, const char* pItemName)
+{
+    int nIndex = 0;
+    char pBuffer[256];
+
+    while (nIndex < GetMenuItemCount(hMenu))
+    {
+        if (GetMenuString(hMenu, nIndex, pBuffer, sizeof(pBuffer)-1, MF_BYPOSITION))
+        {
+            if (!strcmp(pItemName, pBuffer))
+                return nIndex;
+        }
+        nIndex++;
+    }
+
+    return -1;
+}
+
+static void RebuildMenu() 
+{
+    HMENU hMainMenu = GetMenu(hAppWnd);
+    if (!hMainMenu) 
+        return;
+
+    // if RetroAchievements submenu exists, destroy it
+    int index = GetMenuItemIndex(hMainMenu, "&RetroAchievements");
+    if (index >= 0)
+        DeleteMenu(hMainMenu, index, MF_BYPOSITION);
+
+    // append RetroAchievements menu
+    AppendMenu (hMainMenu, MF_POPUP|MF_STRING, (UINT_PTR)RA_CreatePopupMenu(), TEXT("&RetroAchievements"));
+
+    // repaint
+    DrawMenuBar(hAppWnd);
+}
+
+static void GetEstimatedGameTitle(char* sNameOut) {}
+static void ResetEmulator() {}
+static void LoadROM(const char* sFullPath) {}
+
+void RA_Init(HWND hWnd)
+{
+    // initialize the DLL
+    RA_Init(hWnd, UnknownEmulator, RANES_VERSION);
+    RA_SetConsoleID(NES); 
+    g_hWnd = hWnd;
+
+    // provide callbacks to the DLL
+    RA_InstallSharedFunctions(NULL, CauseUnpause, CausePause, RebuildMenu, GetEstimatedGameTitle, ResetEmulator, LoadROM);
+
+    // add a placeholder menu item and start the login process - menu will be updated when login completes
+    RebuildMenu();
+    RA_AttemptLogin(true);
+
+    // ensure titlebar text matches expected format
+    RA_UpdateAppTitle("");
+}
+```
+And after the message loop completes, add the following:
+```
+#ifdef RETROACHIEVEMENTS
+    RA_Shutdown();
+#endif
+```
+`RA_Shutdown()` is a function provided by `RAInterface`, so we don't need to make any further changes to `retroachievements.cpp`.
+
+At this point, the emulator should download the DLL and have the user log in. The menu should be updated to reflect that the user has been logged in. 
+
+### Hook up the menu
+Locate the code where the emulator is handling existing menu items and add this block of code:
+```
+#if RETROACHIEVEMENTS
+    if (LOWORD(wParam) >= IDM_RA_MENUSTART &&
+        LOWORD(wParam) < IDM_RA_MENUEND)
+    {
+        RA_InvokeDialog(LOWORD(wParam));
+        return 0;
+    }
+#endif
+```
+This should allow you to logout/login using the menu, as well as open any of the toolkit windows.
+
+# Load a game
+Find the location in the code where the emulator is loading the game data into memory. Determine an appropriate portion of the data to hash (preferably the entire file [excluding any header information], but at a minimum, the executable area of the code). If you're uncertain what data to hash, please consult the RetroAchievements development team.
+
+Add the following code to let the DLL calculate the hash and load the game:
+```
+#ifdef RETROACHIEVEMENTS
+    RA_OnLoadNewRom(pMemory, nMemorySize);
+#endif
+```
+If the hash isn't known to the server, the Unknown Game dialog will be shown. Implement the `GetEstimatedGameTitle` callback in `retroachievements.cpp` to provide a description of the game being loaded - typically this is just the filename without path or extension. Note that `sNameOut` is a pointer to a 64-byte buffer, so use `snprintf` or something similar to prevent overflowing the buffer.
+```
+static void GetEstimatedGameTitle(char* sNameOut)
+{
+    const char* ptr = GameInfo->filename;
+    if (ptr)
+        strncpy(sNameOut, ptr, 64);
+}
+```
+When you load a game, you should now be presented with the Unknown Game dialog showing the filename as the description for the game. If the hash is resolved, you won't see anything happen, but you should be able to open the game's page using the menu item.
+
+If the emulator supports dynamic patching (applying an ips after loading the game), make sure the hash calculation occurs after the ips is applied. Also make sure that the hash algorithm ignores any saved data. The game should resolve correctly whether it's the first time the user plays or the 1000th.
