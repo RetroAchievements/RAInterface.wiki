@@ -365,3 +365,21 @@ Find the about dialog code and insert RetroAchievements emulator version informa
 "RANes " RANES_VERSION_SHORT "\n"
 ```
 Leave all of the original about information, especially original emulator version information.
+
+# Share your changes
+* Create an empty repository on github.
+* Set it as the origin for your local directory.
+```
+  $ git remote add origin https://github.com/Jamiras/RANes.git
+  $ git checkout master
+  $ git push origin master
+  $ git branch --set-upstream-to origin/master
+  $ git checkout source
+  $ git push -u origin source
+  $ git checkout RANes
+  $ git push -u origin RANes
+  ```
+* Create a `PR` from `RANes` to master in your repository.
+* Share this PR with the RetroAchievements team.
+
+If the emulator is accepted, we will clone your repository to our github. After that, you should delete your repository and fork from our repository so you can create PR's directly into our repository.
