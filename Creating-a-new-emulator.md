@@ -7,6 +7,8 @@ First, clone the original emulator (fceux) into a directory called `RANes`. Then
 $ git clone https://github.com/TASVideos/fceux/ RANes
 $ cd RANes
 $ git remote rename origin vendor
+$ git submodule init
+$ git submodule update --recursive
 ```
 
 Next, create a new branch: `source`. This will contains only the source emulator code. RetroAchievements code should never be put into this branch. We aren't going to do anything with this now, but it's important to have for later.
@@ -24,7 +26,7 @@ Finally, add the `RAInterface` submodule so the build can access the code and to
 ```
 $ git submodule add https://github.com/RetroAchievements/RAInterface.git
 $ cd RAInterface
-$ git checkout RAIntegration.0.75
+$ git checkout RAIntegration.0.76
 ```
 
 The very last line ensures the emulator version is tied to a specific integration version. You should always use the tag associated to the most recent [release](https://github.com/RetroAchievements/RAInterface/releases).
@@ -119,7 +121,7 @@ You'll need to add a `#include` at the top of the file too:
 ```
 `RA_Init` is going to be one of those multi-line helper functions mentioned earlier, so add a prototype for it in the `retroachievements.h` file:
 ```
-    void RA_Init(HWND hWnd);
+void RA_Init(HWND hWnd);
 ```
 And a whole bunch of stubs in the `retroachievements.cpp` file:
 ```
@@ -137,7 +139,7 @@ static int GetMenuItemIndex(HMENU hMenu, const char* pItemName)
 
     while (nIndex < GetMenuItemCount(hMenu))
     {
-        if (GetMenuString(hMenu, nIndex, pBuffer, sizeof(pBuffer)-1, MF_BYPOSITION))
+        if (GetMenuStringA(hMenu, nIndex, pBuffer, sizeof(pBuffer)-1, MF_BYPOSITION))
         {
             if (!strcmp(pItemName, pBuffer))
                 return nIndex;
@@ -160,7 +162,7 @@ static void RebuildMenu()
         DeleteMenu(hMainMenu, index, MF_BYPOSITION);
 
     // append RetroAchievements menu
-    AppendMenu (hMainMenu, MF_POPUP|MF_STRING, (UINT_PTR)RA_CreatePopupMenu(), TEXT("&RetroAchievements"));
+    AppendMenu(hMainMenu, MF_POPUP|MF_STRING, (UINT_PTR)RA_CreatePopupMenu(), TEXT("&RetroAchievements"));
 
     // repaint
     DrawMenuBar(hAppWnd);
@@ -174,7 +176,7 @@ void RA_Init(HWND hWnd)
 {
     // initialize the DLL
     RA_Init(hWnd, UnknownEmulator, RANES_VERSION);
-    RA_SetConsoleID(NES); 
+    RA_SetConsoleID(NES);
     g_hWnd = hWnd;
 
     // provide callbacks to the DLL
@@ -234,8 +236,77 @@ When you load a game, you should now be presented with the Unknown Game dialog s
 
 If the emulator supports dynamic patching (applying an ips after loading the game), make sure the hash calculation occurs after the ips is applied. Also make sure that the hash algorithm ignores any saved data. The game should resolve correctly whether it's the first time the user plays or the 1000th.
 
+## Ensuring the window title is correct
+Find everywhere the emulator calls `SetWindowText` for the main window and modify it to call `RA_UpdateAppTitle`. `RA_UpdateAppTitle` will automatically include the emulator name, version, and player name. You only need to provide the additional detail - like currently loaded game name.
+```
+#ifdef RETROACHIEVEMENTS
+    if (Memory.ROMFilename[0])
+    {
+        char def[_MAX_FNAME];
+        _splitpath(Memory.ROMFilename, NULL, NULL, def, NULL);
+        RA_UpdateAppTitle(def);
+    }
+    else
+    {
+        RA_UpdateAppTitle("");
+    }
+#else
+    char buf [1024];
+    if (Memory.ROMFilename[0])
+    {
+        char def[_MAX_FNAME];
+        _splitpath(Memory.ROMFilename, NULL, NULL, def, NULL);
+        _sprintf(buf, "%s - %s %s", def, WINDOW_TITLE, TEXT(VERSION));
+    }
+    else
+        _sprintf(buf, "%s %s", WINDOW_TITLE, TEXT(VERSION));
+
+    SetWindowText (hWnd, buf);
+#endif
+```
+
 # Getting the overlay working
-** TODO: this changes in 0.76 - ignoring for now **
+To make the fullscreen overlay appear, you have to call `RA_SetPaused(true)`, and you can call `RA_SetPaused(false)` to make it disappear. Typically, the emulator will have some form of Pause functionality, just find it and add the call:
+```
+#ifdef RETROACHIEVEMENTS
+    RA_SetPaused(state == Paused);
+#endif
+```
+
+To enable navigation of the overlay, find where the input is being processed and add the following code
+```
+#ifdef RETROACHIEVEMENTS
+    RA_ProcessInputs();
+#endif
+```
+
+Then add the prototype to the header file and the implementation in the cpp file:
+```
+void RA_ProcessInputs()
+{
+    if (RA_IsOverlayFullyVisible())
+    {
+        ControllerInput input;
+        input.m_bUpPressed      = (CHECK_KEY(0, Up));
+        input.m_bDownPressed    = (CHECK_KEY(0, Down));
+        input.m_bLeftPressed    = (CHECK_KEY(0, Left));
+        input.m_bRightPressed   = (CHECK_KEY(0, Right));
+        input.m_bConfirmPressed = (CHECK_KEY(0, A));
+        input.m_bCancelPressed  = (CHECK_KEY(0, B));
+        input.m_bQuitPressed    = (CHECK_KEY(0, Start));
+
+        RA_NavigateOverlay(&input);
+    }
+}
+```
+
+Also make sure to implement `CauseUnpause` to allow the overlay to unpause the emulator when it closes itself.
+```
+static void CauseUnpause()
+{
+    Settings.Paused = false;
+}
+```
 
 # Hooking up the memory inspector
 Add the following lines to `RA_Init()` in `retroachievements.cpp` (after `RA_InstallSharedFunctions`):
