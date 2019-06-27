@@ -417,7 +417,9 @@ If the emulator supports slowdown or frame advance, those features should be dis
         return;
 #endif
 ```
-These should not popup warnings, instead they should just not function in non-hardcore mode. Speed up and "turbo" should be allowed in hardcore. Speed down should only prevent going below normal speed.
+These should not popup warnings, instead they should just not function in non-hardcore mode. 
+
+**NOTE**: Speed up and "turbo" should be allowed in hardcore. Speed down should only prevent going below normal speed.
 
 **NOTE**: When using frame advance, `RA_DoAchievementsFrame` should only be called when the frame actually advances.
 
