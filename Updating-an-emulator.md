@@ -23,9 +23,10 @@ $ git merge source
 Build and test, making sure to note any new functionality that may have to be gated behind disable hardcore warnings.
 
 # Create the PR
-Push the changes and create the PR
+Push the changes and create the PR. Make sure to push the tags as well as many builds generate version information from them.
 ```
 $ git push -u origin vendor_2.1.4
+$ git push --tags
 $ git checkout source
 $ git push
 ```
