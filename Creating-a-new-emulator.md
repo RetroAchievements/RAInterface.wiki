@@ -26,7 +26,7 @@ Finally, add the `RAInterface` submodule so the build can access the code and to
 ```
 $ git submodule add https://github.com/RetroAchievements/RAInterface.git
 $ cd RAInterface
-$ git checkout RAIntegration.0.76
+$ git checkout RAIntegration.0.79
 ```
 
 The very last line ensures the emulator version is tied to a specific integration version. You should always use the tag associated to the most recent [release](https://github.com/RetroAchievements/RAInterface/releases).
@@ -184,7 +184,7 @@ void RA_Init(HWND hWnd)
 
     // add a placeholder menu item and start the login process - menu will be updated when login completes
     RebuildMenu();
-    RA_AttemptLogin(true);
+    RA_AttemptLogin(false);
 
     // ensure titlebar text matches expected format
     RA_UpdateAppTitle("");
@@ -213,6 +213,10 @@ Locate the code where the emulator is handling existing menu items and add this 
 #endif
 ```
 This should allow you to logout/login using the menu, as well as open any of the toolkit windows.
+
+Things to look for:
+* If you're unable to type in the text fields, then the application's message loop isn't calling `TranslateMessage` (**Allegro** is known to have this issue). To address that, you may need a separate message loop that does call `TranslateMessage`, and you should call `RA_InvokeDialog` from within that loop.
+* If the tool windows don't update unless the mouse cursor is over the main window, call `RA_ForceRepaint(true)` after `RA_Init` to inform the DLL to manually repaint things when they change. This is primarily an issue with **SDL** where the message loop is constantly doing stuff, so there's never time for Windows to promote the pending `InvalidateRect` messages to `WM_PAINT` messages.
 
 # Load a game
 Find the location in the code where the emulator is loading the game data into memory. Determine an appropriate portion of the data to hash (preferably the entire file [excluding any header information], but at a minimum, the executable area of the code). If you're uncertain what data to hash, please consult the RetroAchievements development team.
