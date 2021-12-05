@@ -10,6 +10,8 @@ Each repository should already have a `source` branch that is the state of the v
 $ git checkout -b source origin/source
 $ git fetch vendor
 $ git rebase v2.1.4
+  OR
+$ git rebase vendor/master
 ```
 Make sure to build and test the unmodified emulator before proceeding to the next step.
 
