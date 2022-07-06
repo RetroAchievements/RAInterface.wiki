@@ -22,6 +22,8 @@ $ git checkout master
 $ git checkout -b RANes
 ```
 
+### Adding the Integration
+
 Finally, add the `RAInterface` submodule so the build can access the code and tools.
 ```
 $ git submodule add https://github.com/RetroAchievements/RAInterface.git
@@ -29,7 +31,7 @@ $ cd RAInterface
 $ git checkout RAIntegration.0.79
 ```
 
-The very last line ensures the emulator version is tied to a specific integration version. You should always use the tag associated to the most recent [release](https://github.com/RetroAchievements/RAInterface/releases).
+The very last line ensures the emulator version is tied to a specific integration version. You should always use the tag associated to the most recent [release](https://github.com/RetroAchievements/RAInterface/tags).
 
 ### Update the project build files
 To make updating from the original emulator easier in the future, we're going to make all RetroAchievements specific changes isolated. The first step of this is to create separate build configurations where we can define our compilation constant and pre/post build commands. 
