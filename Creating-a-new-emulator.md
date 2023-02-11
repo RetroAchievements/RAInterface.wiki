@@ -229,13 +229,13 @@ Add the following code to let the DLL calculate the hash and load the game:
     RA_OnLoadNewRom(pMemory, nMemorySize);
 #endif
 ```
-If the hash isn't known to the server, the Unknown Game dialog will be shown. Implement the `GetEstimatedGameTitle` callback in `retroachievements.cpp` to provide a description of the game being loaded - typically this is just the filename without path or extension. Note that `sNameOut` is a pointer to a 64-byte buffer, so use `snprintf` or something similar to prevent overflowing the buffer.
+If the hash isn't known to the server, the Unknown Game dialog will be shown. Implement the `GetEstimatedGameTitle` callback in `retroachievements.cpp` to provide a description of the game being loaded - typically this is just the filename without path or extension. Note that `sNameOut` is a pointer to a 256-byte buffer, so use `snprintf` or something similar to prevent overflowing the buffer.
 ```
 static void GetEstimatedGameTitle(char* sNameOut)
 {
     const char* ptr = GameInfo->filename;
     if (ptr)
-        strncpy(sNameOut, ptr, 64);
+        strncpy(sNameOut, ptr, 256);
 }
 ```
 When you load a game, you should now be presented with the Unknown Game dialog showing the filename as the description for the game. If the hash is resolved, you won't see anything happen, but you should be able to open the game's page using the menu item.
@@ -331,10 +331,10 @@ unsigned char ByteReader(unsigned int nOffs)
     return 0;
 }
 
-void ByteWriter(unsigned int nOffs, unsigned int nVal)
+void ByteWriter(unsigned int nOffs, unsigned char nVal)
 {
     if (GameInfo)
-        BWrite[nOffs](nOffs, static_cast<uint8>(nVal));
+        BWrite[nOffs](nOffs, nVal);
 }
 ```
 Then find the code associated with processing a frame. Note that not all frames may be rendered - particularly if the emulator has a speed-up feature. Even if the frame isn't rendered, we still want the DLL to process it. This _should not_ be called if the emulator is paused.
